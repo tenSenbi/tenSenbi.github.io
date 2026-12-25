@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>신비의 곡갱이 (Ver_0.0.1)</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  body { margin: 0; background: #121216; color: #eee; font-family: 'Malgun Gothic', sans-serif; display: flex; justify-content: center; padding: 12px; }
+  #game { width: 100%; max-width: 460px; background: #1b1b22; border: 2px solid #3a3a4a; border-radius: 14px; padding: 14px; position: relative; overflow: hidden; transition: box-shadow 0.2s, border-color 0.2s; }
+
+  #game.flash-ok { border-color: #51cf66; box-shadow: 0 0 24px rgba(81, 207, 102, 0.55); }
+  #game.flash-fail { border-color: #ff6b6b; box-shadow: 0 0 26px rgba(255, 107, 107, 0.65); }
+  #game.flash-jackpot { border-color: #ffd700; box-shadow: 0 0 36px rgba(255, 215, 0, 0.85); }
+
+  #result-pop {
+    position: absolute; top: 30%; left: 50%; transform: translate(-50%, -50%) scale(0.5);
+    padding: 12px 24px; border-radius: 12px; font-size: 22px; font-weight: 900;
+    text-align: center; pointer-events: none; opacity: 0; z-index: 1000; white-space: nowrap;
+    text-shadow: 0 2px 6px rgba(0,0,0,0.85);
+  }
+  #result-pop.show { animation: popBadge 2.0s cubic-bezier(0.18, 0.89, 0.32, 1.28) forwards; }
+  #result-pop.ok { background: rgba(43, 138, 62, 0.94); color: #fff; border: 2px solid #69db7c; }
+  #result-pop.fail { background: rgba(201, 42, 42, 0.95); color: #fff; border: 2px solid #ff8787; }
+  #result-pop.jackpot { background: rgba(230, 119, 0, 0.96); color: #fff3bf; border: 3px solid #ffd700; font-size: 26px; }
+  @keyframes popBadge {
+    0% { opacity: 0; transform: translate(-50%, -45%) scale(0.4); }
+    18% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); }
+    80% { opacity: 1; transform: translate(-50%, -52%) scale(1.0); }
+    100% { opacity: 0; transform: translate(-50%, -62%) scale(0.92); }
+  }
+
+  .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  h3 { margin: 0; color: #ffd700; font-size: 16px; }
+  #btn-mute { background: #2c2c38; border: 1px solid #555; color: #eee; border-radius: 6px; padding: 4px 8px; font-size: 12px; cursor: pointer; }
+  .sub { font-size: 13px; color: #888; margin-bottom: 10px; }
+
+  .hud { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: #262630; padding: 8px 10px; border-radius: 8px; font-size: 12px; margin-bottom: 10px; }
+  .hud strong { color: #ffd700; }
+
+  /* 상단 작업대: [곡괭이] -> [골드 광석] */
+  .stage { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .pickaxe-box {
+    flex: 1; height: 98px;
+    background: radial-gradient(circle, #2f251f 0%, #16100d 100%);
+    border: 2px solid #755b45; border-radius: 10px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: grab; touch-action: none; position: relative; z-index: 20;
+  }
+  .pickaxe-box.need-repair { border-color: #ff6b6b; box-shadow: inset 0 0 14px rgba(255, 107, 107, 0.75); }
+  .pickaxe-box .emoji { font-size: 36px; line-height: 1; }
+  .pickaxe-box .dur-txt { font-size: 12px; font-weight: bold; margin-top: 4px; }
+
+  .arrow { font-size: 22px; color: #fcc419; font-weight: bold; text-align: center; line-height: 1.1; }
+  .arrow span { display: block; font-size: 10px; color: #aaa; font-weight: normal; }
+
+  .zone-gold {
+    flex: 1; height: 98px;
+    border-radius: 10px; text-align: center;
+    border: 2px dashed #fcc419; background: #22222b;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    position: relative;
+  }
+  .zone-gold .icon { font-size: 32px; display: block; margin-bottom: 2px; }
+  .zone-gold .name { font-size: 13px; font-weight: bold; color: #ffe066; }
+  .zone-gold .cost { font-size: 11px; color: #aaa; }
+
+  /* 진행 패널 + 다음 확률/기대 확률 */
+  .panel { background: #111; border: 1px solid #333; border-radius: 8px; padding: 10px; text-align: center; margin-bottom: 10px; }
+  .pending { font-size: 24px; font-weight: bold; color: #51cf66; margin: 2px 0; }
+  .ev-bar {
+    display: flex; justify-content: space-around; align-items: center;
+    background: #1c1c24; border: 1px solid #2f2f3f; border-radius: 6px;
+    padding: 6px 8px; margin: 6px 0; font-size: 12px;
+  }
+  .ev-bar b { color: #ffd43b; }
+  .steps { display: flex; gap: 4px; margin: 6px 0; font-size: 11px; }
+  .step-box { flex: 1; padding: 5px 2px; border-radius: 4px; background: #2b2b36; color: #aaa; }
+  .step-box.active { background: #e67700; color: #fff; font-weight: bold; }
+  .step-box.done { background: #2b8a3e; color: #fff; }
+  .msg { font-size: 18; color: #ec9090; min-height: 16px; }
+
+  /* 8x8 보석 전용 인벤토리 (64칸) */
+  .inv-wrap {
+    background: linear-gradient(180deg, #2b1d17 0%, #1a120e 100%);
+    border: 2px solid #6e4e35; border-radius: 8px; padding: 8px; margin-bottom: 10px;
+  }
+  .inv-title {
+    text-align: center; font-size: 12px; font-weight: bold; color: #ffd43b;
+    letter-spacing: 1px; margin-bottom: 6px; padding-bottom: 4px;
+    border-bottom: 1px solid #523925;
+  }
+  .inv-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    grid-template-rows: repeat(8, 38px);
+    gap: 2px; background: #0d0907; padding: 3px; border: 1px solid #4a3525;
+  }
+  .slot {
+    background: #17120e; border: 1px solid #35271d;
+    display: flex; align-items: center; justify-content: center; position: relative;
+  }
+  .gem-item {
+    width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+    position: relative; cursor: grab; touch-action: none; z-index: 15;
+  }
+  .gem-item:active { cursor: grabbing; }
+  .gem-item .g-emoji { font-size: 22px; filter: drop-shadow(0 0 3px rgba(77,171,247,0.8)); }
+  .gem-item .g-cnt {
+    position: absolute; bottom: 0; right: 2px;
+    font-size: 10px; font-weight: 900; color: #fff;
+    text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
+  }
+
+  .actions { display: flex; gap: 8px; margin-bottom: 10px; }
+  button.act { flex: 1; padding: 11px; border: none; border-radius: 8px; font-weight: bold; font-size: 14px; cursor: pointer; }
+  #btn-stop { background: #373a40; color: #777; cursor: not-allowed; }
+  #btn-stop.ready { background: #2b8a3e; color: #fff; cursor: pointer; }
+  #btn-reset { flex: 0.4; background: #444; color: #ccc; font-size: 12px; }
+
+  /* 골드 전용 확률표 */
+  .prob-box { background: #14141a; border: 1px solid #353545; border-radius: 8px; padding: 10px; font-size: 11px; }
+  .prob-title { font-weight: bold; color: #ffd43b; margin-bottom: 6px; font-size: 12px; display: flex; justify-content: space-between; }
+  .prob-table { width: 100%; border-collapse: collapse; text-align: center; }
+  .prob-table th, .prob-table td { border: 1px solid #2e2e3d; padding: 5px 2px; }
+  .prob-table th { background: #22222d; color: #ccc; font-weight: bold; }
+  .prob-note { color: #888; font-size: 10px; margin-top: 6px; line-height: 1.4; }
+
+  .shake { animation: shake 0.25s; }
+  @keyframes shake {
+    0%, 100% { transform: translate(0, 0); }
+    25% { transform: translate(-5px, 2px); }
+    50% { transform: translate(5px, -2px); }
+    75% { transform: translate(-3px, -1px); }
+  }
+  .particle {
+  position: absolute; width: 7px; height: 7px; border-radius: 2px;
+  pointer-events: none; z-index: 999; animation: fly 1.2s ease-out forwards;
+  }
+  @keyframes fly {
+    0% { opacity: 1; transform: translate(0, 0) scale(1); }
+    100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0.2); }
+  }
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="result-pop"></div>
+
+  <div class="header">
+    <h1>⛏️ 신비의 곡갱이</h1>
+    <button id="btn-mute" onclick="toggleMute()">🔊 소리 ON</button>
+  </div>
+  <div class="sub">보석 드래그 → 위 곡괭이에 겹쳐 수리 / 곡괭이 → 골드로 드래그 채광</div>
+
+  <div class="hud">
+    <div>총 보유 보석: <strong id="jewel">500</strong> 개</div>
+    <div>내구도: <strong id="durability" style="color:#ff6b6b;">1</strong> / 255</div>
+    <div>누적 투입: <strong id="spent" style="color:#ff8787;">0</strong> 개</div>
+    <div>순손익: <strong id="net">0</strong> 개</div>
+  </div>
+
+  <!-- 상단 작업대: 곡괭이 -> 골드 -->
+  <div class="stage">
+    <div class="pickaxe-box need-repair" id="inv-pickaxe" data-type="pickaxe">
+      <span class="emoji">⛏️</span>
+      <span class="dur-txt" id="pick-dur" style="color:#ff6b6b;">내구 1</span>
+    </div>
+    <div class="arrow">➜<span>채광 드래그</span></div>
+    <div class="zone-gold" id="zone-gold" data-zone="gold">
+      <span class="icon">👑</span>
+      <span class="name">골드</span>
+      <div class="cost">내구도 -8</div>
+    </div>
+  </div>
+
+  <!-- 누적 보상 & 다음 확률/기대 확률 -->
+  <div class="panel">
+    <div style="font-size:11px; color:#888;">누적 보석 (실패 시 0개 증발)</div>
+    <div class="pending" id="pending">0 개</div>
+    <div class="ev-bar">
+      <div>다음 단계 확률: <b id="next-rate">60%</b></div>
+      <div>기대 보상: <b id="next-ev">2.4개</b></div>
+    </div>
+    <div class="steps" id="steps"></div>
+    <div class="msg" id="msg">🔧 인벤토리의 보석(50)을 위 곡괭이에 겹쳐 수리하세요!</div>
+  </div>
+
+  <!-- 8x8 보석 전용 인벤토리 -->
+  <div class="inv-wrap">
+    <div class="inv-title">인벤토리 8×8 (보석 1개 = 내구도 +4 / 최대 50개 묶음)</div>
+    <div class="inv-grid" id="inv-grid"></div>
+  </div>
+
+  <div class="actions">
+    <button class="act" id="btn-stop" disabled onclick="cashOut()">보석 수령하기 (STOP)</button>
+    <button class="act" id="btn-reset" onclick="resetAll()">초기화</button>
+  </div>
+
+  <!-- 골드 전용 확률표 -->
+  <div class="prob-box">
+    <div class="prob-title">
+      <span>📊 골드 채광 확률 및 보상표 (완전 공개)</span>
+      <span style="color:#888; font-weight:normal;">대박 확률: 10%</span>
+    </div>
+    <table class="prob-table">
+      <thead>
+        <tr>
+          <th>소모</th>
+          <th>1단</th>
+          <th>2단</th>
+          <th>3단</th>
+          <th>4단</th>
+          <th>5단</th>
+          <th>대박</th>
+        </tr>
+      </thead>
+      <tbody id="prob-tbody"></tbody>
+    </table>
+    <div class="prob-note">
+      * 5단계 모두 성공 시 10% 확률로 <b>대박(1,000개)</b> 지급 (5단 기대 보상: 125×0.9 + 1,000×0.1 = 212.5개)<br>
+      * 본 확률은 시뮬레이션 체험용 설정값이며 실제 게임사 확률과는 무관합니다.
+    </div>
+  </div>
+</div>
+
+<script>
+  const GOLD = {
+    name: "골드", cost: 8,
+    rewards: [4, 12, 29, 65, 125],
+    jackpot: 1000, jackpotRate: 0.10,
+    rates: [60, 45, 35, 25, 15],
+    pColor: "#ffe066"
+  };
+
+  const INV_SIZE = 64; // 8x8 전체 보석 전용
+  const MAX_STACK = 50;
+  let inv = new Array(INV_SIZE).fill(0);
+
+  let spent = 0, earned = 0, durability = 1, step = 0, pending = 0;
+
+  function totalGems() { return inv.reduce((a, b) => a + b, 0); }
+
+  function addGemsToInv(amount) {
+    let rem = amount;
+    for (let i = 0; i < INV_SIZE && rem > 0; i++) {
+      if (inv[i] > 0 && inv[i] < MAX_STACK) {
+        const add = Math.min(MAX_STACK - inv[i], rem);
+        inv[i] += add; rem -= add;
+      }
+    }
+    for (let i = 0; i < INV_SIZE && rem > 0; i++) {
+      if (inv[i] === 0) {
+        const add = Math.min(MAX_STACK, rem);
+        inv[i] = add; rem -= add;
+      }
+    }
+    if (rem > 0) document.getElementById("msg").innerText = `⚠️ 인벤토리가 가득 차서 ${rem}개를 보관하지 못했습니다!`;
+  }
+
+  function initInv(startTotal = 500) {
+    inv.fill(0);
+    addGemsToInv(startTotal);
+  }
+
+  function renderProbTable() {
+    const cells = GOLD.rates.map((r, i) => `<td><b style="color:${GOLD.pColor}">${r}%</b><br>${GOLD.rewards[i]}개</td>`).join("");
+    document.getElementById("prob-tbody").innerHTML =
+      `<tr><td><b style="color:${GOLD.pColor}">-${GOLD.cost}</b></td>${cells}<td><b style="color:#ffd700">${GOLD.jackpot}개</b><br><span style="color:#aaa">10%</span></td></tr>`;
+  }
+
+  // --- 사운드 ---
+  let audioCtx = null, muted = false;
+  function initAudio() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+  }
+  function toggleMute() {
+    muted = !muted;
+    document.getElementById("btn-mute").innerText = muted ? "🔇 소리 OFF" : "🔊 소리 ON";
+  }
+  function playTone(freq, type, duration, vol = 0.15, slideTo = null, delay = 0) {
+    if (muted) return;
+    initAudio();
+    const now = audioCtx.currentTime + delay;
+    const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+    osc.type = type; osc.frequency.setValueAtTime(freq, now);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+    gain.gain.setValueAtTime(vol, now); gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + duration);
+  }
+  const sfxHit = () => { playTone(180, "triangle", 0.08, 0.25, 55); playTone(920, "square", 0.04, 0.05, 320); };
+  const sfxSuccess = () => { playTone(523, "sine", 0.12, 0.15, null, 0.05); playTone(784, "sine", 0.2, 0.17, null, 0.14); };
+  const sfxJackpot = () => [523, 659, 784, 1046].forEach((f, i) => playTone(f, "triangle", 0.24, 0.18, null, i * 0.08));
+  const sfxFail = () => { playTone(220, "sawtooth", 0.22, 0.14, 70, 0.04); playTone(155, "square", 0.28, 0.12, 48, 0.1); };
+  const sfxRepair = () => playTone(440, "sine", 0.09, 0.12, 880);
+
+  // --- 피드백 & 파티클 ---
+  function showFeedback(text, type) {
+    const pop = document.getElementById("result-pop");
+    const game = document.getElementById("game");
+    pop.className = "";
+    game.classList.remove("flash-ok", "flash-fail", "flash-jackpot");
+    void pop.offsetWidth;
+    pop.innerText = text;
+    pop.classList.add(type, "show");
+    game.classList.add("flash-" + type);
+    setTimeout(() => game.classList.remove("flash-ok", "flash-fail", "flash-jackpot"), 1000);
+  }
+  function triggerShake() {
+    const g = document.getElementById("game");
+    g.classList.remove("shake"); void g.offsetWidth; g.classList.add("shake");
+  }
+  function spawnParticles(targetEl, color, count = 14) {
+    const gameRect = document.getElementById("game").getBoundingClientRect();
+    const rect = targetEl.getBoundingClientRect();
+    const ox = rect.left - gameRect.left + rect.width / 2;
+    const oy = rect.top - gameRect.top + rect.height / 2;
+    for (let i = 0; i < count; i++) {
+      const p = document.createElement("div");
+      p.className = "particle";
+      p.style.left = ox + "px"; p.style.top = oy + "px";
+      p.style.background = i % 3 === 0 ? "#fff" : color;
+      const a = Math.random() * Math.PI * 2, d = 30 + Math.random() * 55;
+      p.style.setProperty("--tx", `${Math.cos(a) * d}px`);
+      p.style.setProperty("--ty", `${Math.sin(a) * d - 12}px`);
+      document.getElementById("game").appendChild(p);
+      setTimeout(() => p.remove(), 1250);
+    }
+  }
+
+  // --- 게임 액션 ---
+  function dig() {
+    const zoneEl = document.getElementById("zone-gold");
+    if (durability < GOLD.cost) {
+      showFeedback("내구도 부족!", "fail"); sfxFail();
+      document.getElementById("msg").innerText = "내구도 부족! 아래 보석을 위 곡괭이에 드래그해 수리하세요.";
+      return;
+    }
+    durability -= GOLD.cost;
+    triggerShake(); sfxHit(); spawnParticles(zoneEl, GOLD.pColor, 14);
+
+    if (Math.random() * 100 < GOLD.rates[step]) {
+      step += 1; pending = GOLD.rewards[step - 1];
+      if (step === 5) {
+        const isJackpot = Math.random() < GOLD.jackpotRate;
+        const win = isJackpot ? GOLD.jackpot : pending;
+        addGemsToInv(win); earned += win;
+        if (isJackpot) {
+          sfxJackpot(); spawnParticles(zoneEl, "#ffd700", 28);
+          showFeedback(`🎉 JACKPOT! +${win}`, "jackpot");
+          document.getElementById("msg").innerText = `🎉 대박 발동! 보석 ${win}개가 인벤토리에 생성됐습니다!`;
+        } else {
+          sfxSuccess(); showFeedback(`✨ 5단 완주! +${win}`, "ok");
+          document.getElementById("msg").innerText = `✨ 5단계 완주! 보석 ${win}개가 인벤토리에 추가됐습니다!`;
+        }
+        step = 0; pending = 0;
+      } else {
+        sfxSuccess(); showFeedback(`✅ ${step}단계 성공! 채굴에 성공하셨습니다.`, "ok");
+        document.getElementById("msg").innerText = `✅ 골드 ${step}단계 성공! (${pending}개 누적) GO 또는 STOP!`;
+      }
+    } else {
+      const lost = pending;
+      sfxFail(); spawnParticles(zoneEl, "#ff6b6b", 18);
+      showFeedback(lost > 0 ? `💥 채굴에 실패 하셨습니다! -${lost} 증발` : "💥 채굴에 실패 하셨습니다!", "fail");
+      document.getElementById("msg").innerText = lost > 0
+        ? `💥 ${step + 1}단계 실패! 누적 보석 ${lost}개 증발!`
+        : `💥 1단계 실패! 내구도만 소모됐습니다.`;
+      step = 0; pending = 0;
+    }
+    render();
+  }
+
+  function repairFromSlot(slotIdx) {
+    if (inv[slotIdx] <= 0) return;
+    if (durability >= 255) {
+      document.getElementById("msg").innerText = "이미 최대 내구도(255)입니다.";
+      return;
+    }
+    const maxNeed = Math.ceil((255 - durability) / 4);
+    const use = Math.min(inv[slotIdx], maxNeed);
+    inv[slotIdx] -= use;
+    spent += use;
+    durability = Math.min(255, durability + use * 4);
+    sfxRepair();
+    spawnParticles(document.getElementById("inv-pickaxe"), "#74c0fc", 10);
+    showFeedback(`🔧 내구도 +${use * 4}`, "ok");
+    document.getElementById("msg").innerText = inv[slotIdx] === 0
+      ? `🔧 보석 ${use}개 일괄 사용(슬롯 소진) → 내구도 ${durability}/255!`
+      : `🔧 보석 ${use}개 사용(남은 ${inv[slotIdx]}개) → 내구도 ${durability}/255!`;
+    render();
+  }
+
+  function mergeSlots(fromIdx, toIdx) {
+    if (fromIdx === toIdx || inv[fromIdx] <= 0 || inv[toIdx] <= 0) return;
+    const space = MAX_STACK - inv[toIdx];
+    if (space <= 0) return;
+    const move = Math.min(space, inv[fromIdx]);
+    inv[toIdx] += move; inv[fromIdx] -= move;
+    sfxRepair();
+    render();
+  }
+
+  function cashOut() {
+    if (pending <= 0) return;
+    addGemsToInv(pending); earned += pending;
+    sfxSuccess(); showFeedback(`💰 +${pending} 수령!`, "ok");
+    document.getElementById("msg").innerText = `💰 안전 수령! 보석 ${pending}개가 인벤토리에 들어왔습니다.`;
+    step = 0; pending = 0;
+    render();
+  }
+
+  function resetAll() {
+    spent = 0; earned = 0; durability = 1; step = 0; pending = 0;
+    initInv(500);
+    document.getElementById("msg").innerText = "초기화 완료! 보석(50)을 위 곡괭이에 겹쳐 수리하세요.";
+    render();
+  }
+
+  function render() {
+    document.getElementById("jewel").innerText = totalGems().toLocaleString();
+    const durEl = document.getElementById("durability");
+    durEl.innerText = durability;
+    durEl.style.color = durability <= 1 ? "#ff6b6b" : "#74c0fc";
+
+    const pBox = document.getElementById("inv-pickaxe");
+    const pDur = document.getElementById("pick-dur");
+    pDur.innerText = `내구 ${durability}`;
+    pDur.style.color = durability <= 1 ? "#ff6b6b" : "#74c0fc";
+    if (durability <= 1) pBox.classList.add("need-repair");
+    else pBox.classList.remove("need-repair");
+
+    document.getElementById("spent").innerText = spent.toLocaleString();
+    const net = earned - spent;
+    const netEl = document.getElementById("net");
+    netEl.innerText = (net >= 0 ? "+" : "") + net.toLocaleString();
+    netEl.style.color = net >= 0 ? "#51cf66" : "#ff6b6b";
+    document.getElementById("pending").innerText = pending.toLocaleString() + " 개";
+
+    // 다음 단계 확률 & 기대 보상(EV) 계산
+    const nextRate = GOLD.rates[step];
+    const nextBaseReward = step === 4
+      ? GOLD.rewards[4] * (1 - GOLD.jackpotRate) + GOLD.jackpot * GOLD.jackpotRate
+      : GOLD.rewards[step];
+    const nextEV = nextBaseReward * (nextRate / 100);
+    document.getElementById("next-rate").innerText = `${nextRate}% (${step + 1}단 도전)`;
+    document.getElementById("next-ev").innerText = `${nextEV.toFixed(1)}개`;
+
+    const stopBtn = document.getElementById("btn-stop");
+    if (pending > 0) { stopBtn.disabled = false; stopBtn.classList.add("ready"); }
+    else { stopBtn.disabled = true; stopBtn.classList.remove("ready"); }
+
+    document.getElementById("steps").innerHTML = GOLD.rewards.map((r, i) => {
+      let cls = "step-box";
+      if (i + 1 === step) cls += " active";
+      else if (i + 1 < step) cls += " done";
+      return `<div class="${cls}">${i+1}단<br>${r}</div>`;
+    }).join("");
+
+    const grid = document.getElementById("inv-grid");
+    grid.innerHTML = "";
+    for (let i = 0; i < INV_SIZE; i++) {
+      const slot = document.createElement("div");
+      slot.className = "slot";
+      slot.dataset.slot = i;
+      if (inv[i] > 0) {
+        const gem = document.createElement("div");
+        gem.className = "gem-item";
+        gem.dataset.type = "gem";
+        gem.dataset.slot = i;
+        gem.innerHTML = `<span class="g-emoji">💎</span><span class="g-cnt">${inv[i]}</span>`;
+        makeDraggable(gem);
+        slot.appendChild(gem);
+      }
+      grid.appendChild(slot);
+    }
+  }
+
+  function makeDraggable(el) {
+    let sx = 0, sy = 0, dragging = false;
+    el.addEventListener("pointerdown", e => {
+      initAudio();
+      dragging = true; sx = e.clientX; sy = e.clientY;
+      el.setPointerCapture(e.pointerId);
+      el.style.zIndex = 999; el.style.transition = "none";
+    });
+    el.addEventListener("pointermove", e => {
+      if (!dragging) return;
+      el.style.transform = `translate(${e.clientX - sx}px, ${e.clientY - sy}px) scale(1.12)`;
+    });
+    el.addEventListener("pointerup", e => {
+      if (!dragging) return;
+      dragging = false;
+      el.releasePointerCapture(e.pointerId);
+      el.style.visibility = "hidden";
+      const target = document.elementFromPoint(e.clientX, e.clientY);
+      el.style.visibility = "visible";
+      el.style.transition = "transform 0.12s";
+      el.style.transform = "translate(0, 0) scale(1)";
+      el.style.zIndex = el.dataset.type === "pickaxe" ? 20 : 15;
+
+      if (!target) return;
+      if (el.dataset.type === "pickaxe") {
+        if (target.closest("#zone-gold")) dig();
+      } else if (el.dataset.type === "gem") {
+        const fromIdx = Number(el.dataset.slot);
+        if (target.closest("#inv-pickaxe")) {
+          repairFromSlot(fromIdx);
+        } else {
+          const toSlot = target.closest(".slot");
+          if (toSlot) mergeSlots(fromIdx, Number(toSlot.dataset.slot));
+        }
+      }
+    });
+  }
+
+  // 상단 곡괭이 드래그 연결
+  makeDraggable(document.getElementById("inv-pickaxe"));
+  initInv(500);
+  renderProbTable();
+  render();
+</script>
+</body>
+</html>
