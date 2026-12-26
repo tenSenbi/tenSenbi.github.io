@@ -218,7 +218,7 @@
       <tbody id="prob-tbody"></tbody>
     </table>
     <div class="prob-note">
-  * 5단계 모두 성공 시 1.8% 확률로 <b>대박(1,000개)</b> 지급 (5단 기대 보상: 125×0.982 + 1,000×0.018 = 140.75개)<br>
+  * 5단계 모두 성공 시 1.8% 확률로 <b>대박(1,000축)</b> 지급 (5단 기대 보상: 125×0.982 + 1,000×0.018 = 140.75개)<br>
   * 참고: 공식 확률과는 다를 수 있습니다.
     </div>
   </div>
@@ -350,7 +350,7 @@
         if (isJackpot) {
           sfxJackpot(); spawnParticles(zoneEl, "#ffd700", 28);
           showFeedback(`🎉 JACKPOT! +${win}`, "jackpot");
-          document.getElementById("msg").innerText = `🎉 대박 발동! 보석 ${win}개가 인벤토리에 생성됐습니다!`;
+          document.getElementById("msg").innerText = `🎉 1000축 발동! 보석 ${win}개가 인벤토리에 생성됐습니다!`;
         } else {
           sfxSuccess(); showFeedback(`✨ 5단 완주! +${win}`, "ok");
           document.getElementById("msg").innerText = `✨ 5단계 완주! 보석 ${win}개가 인벤토리에 추가됐습니다!`;
